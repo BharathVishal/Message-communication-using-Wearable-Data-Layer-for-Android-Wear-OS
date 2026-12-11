@@ -55,7 +55,7 @@ Wear OS 2.x
 
 &nbsp;
 ### Android Studio Version : 
-Android Studio Quail 4 | 2026.1.4 Patch 1
+Android Studio Rabbit 3 | 2026.2.3
 
 
 
