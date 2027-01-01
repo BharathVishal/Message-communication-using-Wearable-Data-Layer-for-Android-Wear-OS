@@ -9,16 +9,20 @@ plugins {
 extensions.configure<ApplicationExtension> {
     buildFeatures.buildConfig = false
     namespace = "com.bharathvishal.messagecommunicationusingwearabledatalayer"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
     defaultConfig {
         applicationId = "com.bharathvishal.messagecommunicationusingwearabledatalayer"
         vectorDrawables {
             useSupportLibrary = true
         }
-        minSdk = 23
+        minSdk = 25
         targetSdk = 37
-        versionCode = 129
-        versionName = "4.9"
+        versionCode = 140
+        versionName = "5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures {
@@ -88,6 +92,9 @@ dependencies {
     implementation(libs.androidx.recyclerview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.wear)
+    implementation(libs.androidx.wear.compose.material3)
+    implementation(libs.androidx.wear.compose.foundation)
+    implementation(libs.androidx.wear.compose.ui.tooling)
     compileOnly(libs.google.android.wearable)
     implementation(libs.google.android.support.wearable)
 }

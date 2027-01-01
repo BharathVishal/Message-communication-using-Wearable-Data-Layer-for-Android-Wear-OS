@@ -6,12 +6,12 @@ coilVer = "2.7.0"
 kotlinVer = "2.5.0"
 materialVer = "1.14.0"
 constraintlayoutVer = "2.2.2"
-coreKtxVer = "1.19.1"
+coreKtxVer = "1.20.0"
 glideVer = "5.0.10"
 cardViewVer = "1.0.0"
 compose3MaterialVer = "1.5.0"
 lifecycleRuntimeKtxVer = "2.11.1"
-activityComposeVer = "1.13.0"
+activityComposeVer = "1.13.1"
 composeUItestVer = "1.13.1"
 uitoolingVer = "1.13.1"
 uitoolingpreviewVer = "1.13.1"
@@ -27,6 +27,7 @@ androidxRecyclerViewVersion = "1.4.0"
 androidWearableVersion = "2.9.0"
 androidxWearVer = "1.4.0"
 kotlinkspVer = "2.3.7"
+wearComposeVer = "1.7.2"
 
 [libraries]
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appCompatVer" }
@@ -58,6 +59,9 @@ androidx-recyclerview = { group = "androidx.recyclerview", name = "recyclerview"
 google-android-wearable = { group = "com.google.android.wearable", name = "wearable", version.ref = "androidWearableVersion" }
 google-android-support-wearable = { group = "com.google.android.support", name = "wearable", version.ref = "androidWearableVersion" }
 androidx-wear = { group = "androidx.wear", name = "wear", version.ref = "androidxWearVer" }
+androidx-wear-compose-material3 = { group = "androidx.wear.compose", name = "compose-material3", version.ref = "wearComposeVer" }
+androidx-wear-compose-foundation = { group = "androidx.wear.compose", name = "compose-foundation", version.ref = "wearComposeVer" }
+androidx-wear-compose-ui-tooling = { group = "androidx.wear.compose", name = "compose-ui-tooling", version.ref = "wearComposeVer" }
 
 
 [plugins]

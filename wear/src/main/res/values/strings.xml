@@ -1,15 +1,13 @@
 <resources>
     <string name="app_name">Message communication using Wearable Data Layer</string>
-    <!--
-    This string is used for square devices and overridden by hello_world in
-    values-round/strings.xml for round devices.
-    -->
-    <string name="hello_world">Hello Square World!</string>
-    <string name="mobile_device_is_connected">Mobile device not paired</string>
-    <string name="mobile_message">Mobile message</string>
-    <string name="phone_message">Phone Message</string>
+    <string name="mobile_not_connected">Mobile not paired</string>
+    <string name="mobile_connected">Mobile is connected</string>
+    <string name="connection_count_description">Connection count: %1$d</string>
     <string name="message">Message Content</string>
     <string name="message_log">Message log</string>
-    <string name="init">...</string>
     <string name="send_message_to_phone">Send Message to Phone</string>
+    <string name="send">Send</string>
+    <string name="sent_to_mobile">Sent to mobile</string>
+    <string name="received_from_mobile">Received from mobile</string>
+    <string name="toast_empty_message">Message content is empty. Please enter some message and proceed</string>
 </resources>

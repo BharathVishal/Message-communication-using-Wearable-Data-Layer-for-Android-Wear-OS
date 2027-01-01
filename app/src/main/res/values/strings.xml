@@ -1,12 +1,19 @@
 <resources>
     <string name="app_name">Message communication using Wearable Data Layer</string>
-    <string name="wearable_device_is_connected">Wearable device is connected</string>
-    <string name="tap_to_edit_message">Tap to edit message</string>
-    <string name="send_message_to_wearable">Send message to wearable</string>
-    <string name="wearable_message">Wearable message</string>
     <string name="message">Message content</string>
     <string name="message_log">Message log</string>
-    <string name="init">...</string>
+    <string name="message_log_empty">No messages yet</string>
     <string name="check_for_connected_wearables">Check for connected wearables</string>
+    <string name="checking_for_wearables">Checking for wearables</string>
     <string name="send_message_alt">Send Message to Wearable</string>
+    <string name="sent_to_wearable">Sent to wearable</string>
+    <string name="received_from_wearable">Received from wearable</string>
+    <string name="wearable_connected">Wearable device connected.</string>
+    <string name="status_connected">Wearable device paired and app is open.</string>
+    <string name="status_app_not_open">Wearable device paired but app isn\'t open.</string>
+    <string name="status_not_paired">Wearable device not paired and connected.</string>
+    <string name="toast_connected">Wearable device paired and app is open. Tap the \"Send Message to Wearable\" button to send the message to your wearable device.</string>
+    <string name="toast_app_not_open">A wearable device is paired but the wearable app on your watch isn\'t open. Launch the wearable app and try again.</string>
+    <string name="toast_not_paired">No wearable device paired. Pair a wearable device to your phone using the Wear OS app and try again.</string>
+    <string name="toast_empty_message">Message content is empty. Please enter some message and proceed</string>
 </resources>

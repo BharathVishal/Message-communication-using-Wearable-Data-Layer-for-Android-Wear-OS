@@ -11,7 +11,7 @@ extensions.configure<ApplicationExtension> {
     namespace = "com.bharathvishal.messagecommunicationusingwearabledatalayer"
     compileSdk {
         version = release(37) {
-            minorApiLevel = 1
+            minorApiLevel = 2
         }
     }
     defaultConfig {
@@ -21,7 +21,7 @@ extensions.configure<ApplicationExtension> {
         }
         minSdk = 24
         targetSdk = 37
-        versionCode = 135
+        versionCode = 140
         versionName = "5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

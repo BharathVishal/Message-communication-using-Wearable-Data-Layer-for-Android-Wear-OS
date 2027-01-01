@@ -1,6 +1,6 @@
 /**
  *
- * Copyright 2019-2025 Bharath Vishal G.
+ * Copyright 2019-2027 Bharath Vishal G.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -18,372 +18,202 @@
 
 package com.bharathvishal.messagecommunicationusingwearabledatalayer
 
-import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.Context
-import android.content.res.Configuration
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.util.Log
-import android.view.View
-import android.view.WindowInsets
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.updatePadding
-import com.bharathvishal.messagecommunicationusingwearabledatalayer.databinding.ActivityMainBinding
+import androidx.activity.viewModels
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.lifecycleScope
+import com.bharathvishal.messagecommunicationusingwearabledatalayer.ui.MainScreen
+import com.bharathvishal.messagecommunicationusingwearabledatalayer.ui.theme.AppTheme
 import com.google.android.gms.tasks.Tasks
-import com.google.android.gms.wearable.*
-import com.google.android.material.color.DynamicColors
-import kotlinx.coroutines.*
+import com.google.android.gms.wearable.CapabilityClient
+import com.google.android.gms.wearable.CapabilityInfo
+import com.google.android.gms.wearable.DataClient
+import com.google.android.gms.wearable.DataEventBuffer
+import com.google.android.gms.wearable.MessageClient
+import com.google.android.gms.wearable.MessageEvent
+import com.google.android.gms.wearable.Wearable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.nio.charset.StandardCharsets
-import java.util.*
 
-class MainActivity : AppCompatActivity(), CoroutineScope by MainScope(),
+class MainActivity : ComponentActivity(),
     DataClient.OnDataChangedListener,
     MessageClient.OnMessageReceivedListener,
     CapabilityClient.OnCapabilityChangedListener {
-    var activityContext: Context? = null
-    private val wearableAppCheckPayload = "AppOpenWearable"
-    private val wearableAppCheckPayloadReturnACK = "AppOpenWearableACK"
-    private var wearableDeviceConnected: Boolean = false
 
-    private var currentAckFromWearForAppOpenCheck: String? = null
-    private val APP_OPEN_WEARABLE_PAYLOAD_PATH = "/APP_OPEN_WEARABLE_PAYLOAD"
+    private val viewModel: MainViewModel by viewModels()
 
-    private val MESSAGE_ITEM_RECEIVED_PATH: String = "/message-item-received"
-
-    private val TAG_GET_NODES: String = "getnodes1"
-    private val TAG_MESSAGE_RECEIVED: String = "receive1"
-
-    private var messageEvent: MessageEvent? = null
-    private var wearableNodeUri: String? = null
-
-    private lateinit var binding: ActivityMainBinding
-
-    @SuppressLint("SetTextI18n")
     override fun onCreate(savedInstanceState: Bundle?) {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                enableEdgeToEdge()
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        binding = ActivityMainBinding.inflate(layoutInflater)
-        val view = binding.root
-        setContentView(view)
+        setContent {
+            AppTheme {
+                MainScreen(
+                    log = viewModel.log,
+                    status = viewModel.statusRes?.let { stringResource(it) },
+                    connected = viewModel.connected,
+                    checking = viewModel.checking,
+                    draft = viewModel.draft,
+                    onDraftChange = { viewModel.draft = it },
+                    onCheckWearables = ::checkForWearables,
+                    onSend = ::sendMessage,
+                )
+            }
+        }
+    }
 
-        activityContext = this
-        wearableDeviceConnected = false
+    private fun sendMessage() {
+        val nodeId = viewModel.wearableNodeId ?: return
+        val message = viewModel.draft
+        if (message.isEmpty()) {
+            showToast(R.string.toast_empty_message, Toast.LENGTH_SHORT)
+            return
+        }
 
+        // Clients are inexpensive to create. (They are cached and shared between GoogleApi instances.)
+        Wearable.getMessageClient(this)
+            .sendMessage(nodeId, MESSAGE_ITEM_RECEIVED_PATH, message.toByteArray())
+            .addOnCompleteListener {
+                if (it.isSuccessful) {
+                    Log.d(TAG_SEND, "Message sent successfully")
+                    viewModel.log.add(LogEntry.Sent(message))
+                } else {
+                    Log.d(TAG_SEND, "Message failed.")
+                }
+            }
+    }
+
+    private fun checkForWearables() {
+        if (viewModel.checking) return
+        viewModel.checking = true
+        lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { findWearable(applicationContext) }
+                viewModel.connected = result == ConnectionResult.CONNECTED
+                viewModel.statusRes = result.statusRes
+                showToast(result.toastRes, Toast.LENGTH_LONG)
+            } finally {
+                viewModel.checking = false
+            }
+        }
+    }
+
+    /**
+     * Pings every connected node and waits up to 700 ms per node for the wearable app to
+     * acknowledge. Blocks, so it must be called from a background thread.
+     */
+    private fun findWearable(context: Context): ConnectionResult {
+        var result = ConnectionResult.NOT_PAIRED
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                val viewTempAppBar = findViewById<View>(R.id.appbarlayout);
-                viewTempAppBar.setOnApplyWindowInsetsListener { view, insets ->
-                    val statusBarInsets = insets.getInsets(WindowInsets.Type.statusBars())
+            val nodes = Tasks.await(Wearable.getNodeClient(context).connectedNodes)
+            for (node in nodes) {
+                try {
+                    Tasks.await(
+                        Wearable.getMessageClient(context).sendMessage(
+                            node.id,
+                            APP_OPEN_WEARABLE_PAYLOAD_PATH,
+                            APP_CHECK_PAYLOAD.toByteArray()
+                        )
+                    )
+                    result = ConnectionResult.APP_NOT_OPEN
 
-                    val nightModeFlags: Int =  (activityContext as MainActivity).resources
-                        .configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-                    val isDarkMode = nightModeFlags == Configuration.UI_MODE_NIGHT_YES
-                    val isDynamicTheme = DynamicColors.isDynamicColorAvailable();
-                    // Adjust padding to avoid overlap
-                    view.setPadding(0, statusBarInsets.top, 0, 0)
-                    insets
+                    for (waitMs in ACK_WAITS_MS) {
+                        if (!ackReceived()) Thread.sleep(waitMs)
+                        if (ackReceived()) return ConnectionResult.CONNECTED
+                    }
+                    Log.d(TAG_GET_NODES, "ACK timeout, no message received from the wearable")
+                } catch (e: Exception) {
+                    Log.d(TAG_GET_NODES, "send message exception", e)
                 }
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e(TAG_GET_NODES, "Task failed", e)
         }
+        return result
+    }
 
-        binding.checkwearablesButton.setOnClickListener {
-            if (!wearableDeviceConnected) {
-                val tempAct: Activity = activityContext as MainActivity
-                //Couroutine
-                initialiseDevicePairing(tempAct)
+    private fun ackReceived() = viewModel.ackFromWearable == APP_CHECK_PAYLOAD_ACK
+
+    override fun onMessageReceived(p0: MessageEvent) {
+        val message = String(p0.data, StandardCharsets.UTF_8)
+        Log.d(TAG_MESSAGE_RECEIVED, "Received a message from watch: ${p0.requestId} ${p0.path}")
+
+        when (p0.path) {
+            APP_OPEN_WEARABLE_PAYLOAD_PATH -> {
+                viewModel.wearableNodeId = p0.sourceNodeId
+                viewModel.ackFromWearable = message
+                viewModel.log.add(LogEntry.Info(R.string.wearable_connected))
             }
-        }
 
-
-
-        binding.sendmessageButton.setOnClickListener {
-            if (wearableDeviceConnected) {
-                if (binding.messagecontentEditText.text!!.isNotEmpty()) {
-
-                    val nodeId: String = messageEvent?.sourceNodeId!!
-                    // Set the data of the message to be the bytes of the Uri.
-                    val payload: ByteArray =
-                        binding.messagecontentEditText.text.toString().toByteArray()
-
-                    // Send the rpc
-                    // Instantiates clients without member variables, as clients are inexpensive to
-                    // create. (They are cached and shared between GoogleApi instances.)
-                    val sendMessageTask =
-                        Wearable.getMessageClient(activityContext!!)
-                            .sendMessage(nodeId, MESSAGE_ITEM_RECEIVED_PATH, payload)
-
-                    sendMessageTask.addOnCompleteListener {
-                        if (it.isSuccessful) {
-                            Log.d("send1", "Message sent successfully")
-                            val sbTemp = StringBuilder()
-                            sbTemp.append("\n")
-                            sbTemp.append(binding.messagecontentEditText.text.toString())
-                            sbTemp.append(" (Sent to Wearable)")
-                            Log.d("receive1", " $sbTemp")
-                            binding.messagelogTextView.append(sbTemp)
-
-                            binding.scrollviewText.requestFocus()
-                            binding.scrollviewText.post {
-                                binding.scrollviewText.scrollTo(0, binding.scrollviewText.bottom)
-                            }
-                        } else {
-                            Log.d("send1", "Message failed.")
-                        }
-                    }
-                } else {
-                    Toast.makeText(
-                        activityContext,
-                        "Message content is empty. Please enter some message and proceed",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
+            MESSAGE_ITEM_RECEIVED_PATH -> {
+                viewModel.wearableNodeId = p0.sourceNodeId
+                viewModel.connected = true
+                viewModel.log.add(LogEntry.Received(message))
             }
         }
     }
-
-
-    @SuppressLint("SetTextI18n")
-    private fun initialiseDevicePairing(tempAct: Activity) {
-        //Coroutine
-        launch(Dispatchers.Default) {
-            var getNodesResBool: BooleanArray? = null
-
-            try {
-                getNodesResBool =
-                    getNodes(tempAct.applicationContext)
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-
-            //UI Thread
-            withContext(Dispatchers.Main) {
-                if (getNodesResBool!![0]) {
-                    //if message Acknowlegement Received
-                    if (getNodesResBool[1]) {
-                        Toast.makeText(
-                            activityContext,
-                            "Wearable device paired and app is open. Tap the \"Send Message to Wearable\" button to send the message to your wearable device.",
-                            Toast.LENGTH_LONG
-                        ).show()
-                        binding.deviceconnectionStatusTv.text =
-                            "Wearable device paired and app is open."
-                        binding.deviceconnectionStatusTv.visibility = View.VISIBLE
-                        wearableDeviceConnected = true
-                        binding.sendmessageButton.visibility = View.VISIBLE
-                    } else {
-                        Toast.makeText(
-                            activityContext,
-                            "A wearable device is paired but the wearable app on your watch isn't open. Launch the wearable app and try again.",
-                            Toast.LENGTH_LONG
-                        ).show()
-                        binding.deviceconnectionStatusTv.text =
-                            "Wearable device paired but app isn't open."
-                        binding.deviceconnectionStatusTv.visibility = View.VISIBLE
-                        wearableDeviceConnected = false
-                        binding.sendmessageButton.visibility = View.GONE
-                    }
-                } else {
-                    Toast.makeText(
-                        activityContext,
-                        "No wearable device paired. Pair a wearable device to your phone using the Wear OS app and try again.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                    binding.deviceconnectionStatusTv.text =
-                        "Wearable device not paired and connected."
-                    binding.deviceconnectionStatusTv.visibility = View.VISIBLE
-                    wearableDeviceConnected = false
-                    binding.sendmessageButton.visibility = View.GONE
-                }
-            }
-        }
-    }
-
-
-    private fun getNodes(context: Context): BooleanArray {
-        val nodeResults = HashSet<String>()
-        val resBool = BooleanArray(2)
-        resBool[0] = false //nodePresent
-        resBool[1] = false //wearableReturnAckReceived
-        val nodeListTask =
-            Wearable.getNodeClient(context).connectedNodes
-        try {
-            // Block on a task and get the result synchronously (because this is on a background thread).
-            val nodes =
-                Tasks.await(
-                    nodeListTask
-                )
-            Log.e(TAG_GET_NODES, "Task fetched nodes")
-            for (node in nodes) {
-                Log.e(TAG_GET_NODES, "inside loop")
-                nodeResults.add(node.id)
-                try {
-                    val nodeId = node.id
-                    // Set the data of the message to be the bytes of the Uri.
-                    val payload: ByteArray = wearableAppCheckPayload.toByteArray()
-                    // Send the rpc
-                    // Instantiates clients without member variables, as clients are inexpensive to
-                    // create. (They are cached and shared between GoogleApi instances.)
-                    val sendMessageTask =
-                        Wearable.getMessageClient(context)
-                            .sendMessage(nodeId, APP_OPEN_WEARABLE_PAYLOAD_PATH, payload)
-                    try {
-                        // Block on a task and get the result synchronously (because this is on a background thread).
-                        val result = Tasks.await(sendMessageTask)
-                        Log.d(TAG_GET_NODES, "send message result : $result")
-                        resBool[0] = true
-
-                        //Wait for 700 ms/0.7 sec for the acknowledgement message
-                        //Wait 1
-                        if (currentAckFromWearForAppOpenCheck != wearableAppCheckPayloadReturnACK) {
-                            Thread.sleep(100)
-                            Log.d(TAG_GET_NODES, "ACK thread sleep 1")
-                        }
-                        if (currentAckFromWearForAppOpenCheck == wearableAppCheckPayloadReturnACK) {
-                            resBool[1] = true
-                            return resBool
-                        }
-                        //Wait 2
-                        if (currentAckFromWearForAppOpenCheck != wearableAppCheckPayloadReturnACK) {
-                            Thread.sleep(250)
-                            Log.d(TAG_GET_NODES, "ACK thread sleep 2")
-                        }
-                        if (currentAckFromWearForAppOpenCheck == wearableAppCheckPayloadReturnACK) {
-                            resBool[1] = true
-                            return resBool
-                        }
-                        //Wait 3
-                        if (currentAckFromWearForAppOpenCheck != wearableAppCheckPayloadReturnACK) {
-                            Thread.sleep(350)
-                            Log.d(TAG_GET_NODES, "ACK thread sleep 5")
-                        }
-                        if (currentAckFromWearForAppOpenCheck == wearableAppCheckPayloadReturnACK) {
-                            resBool[1] = true
-                            return resBool
-                        }
-                        resBool[1] = false
-                        Log.d(
-                            TAG_GET_NODES,
-                            "ACK thread timeout, no message received from the wearable "
-                        )
-                    } catch (exception: Exception) {
-                        exception.printStackTrace()
-                    }
-                } catch (e1: Exception) {
-                    Log.d(TAG_GET_NODES, "send message exception")
-                    e1.printStackTrace()
-                }
-            } //end of for loop
-        } catch (exception: Exception) {
-            Log.e(TAG_GET_NODES, "Task failed: $exception")
-            exception.printStackTrace()
-        }
-        return resBool
-    }
-
 
     override fun onDataChanged(p0: DataEventBuffer) {
-    }
-
-    @SuppressLint("SetTextI18n")
-    override fun onMessageReceived(p0: MessageEvent) {
-        try {
-            val s =
-                String(p0.data, StandardCharsets.UTF_8)
-            val messageEventPath: String = p0.path
-            Log.d(
-                TAG_MESSAGE_RECEIVED,
-                "onMessageReceived() Received a message from watch:"
-                        + p0.requestId
-                        + " "
-                        + messageEventPath
-                        + " "
-                        + s
-            )
-            if (messageEventPath == APP_OPEN_WEARABLE_PAYLOAD_PATH) {
-                currentAckFromWearForAppOpenCheck = s
-                Log.d(
-                    TAG_MESSAGE_RECEIVED,
-                    "Received acknowledgement message that app is open in wear"
-                )
-
-                val sbTemp = StringBuilder()
-                sbTemp.append(binding.messagelogTextView.text.toString())
-                sbTemp.append("\nWearable device connected.")
-                Log.d("receive1", " $sbTemp")
-                binding.messagelogTextView.text = sbTemp
-                binding.textInputLayout.visibility = View.VISIBLE
-
-                binding.checkwearablesButton.visibility = View.GONE
-                messageEvent = p0
-                wearableNodeUri = p0.sourceNodeId
-            } else if (messageEventPath.isNotEmpty() && messageEventPath == MESSAGE_ITEM_RECEIVED_PATH) {
-
-                try {
-                    binding.messagelogTextView.visibility = View.VISIBLE
-                    binding.textInputLayout.visibility = View.VISIBLE
-                    binding.sendmessageButton.visibility = View.VISIBLE
-
-                    val sbTemp = StringBuilder()
-                    sbTemp.append("\n")
-                    sbTemp.append(s)
-                    sbTemp.append(" - (Received from wearable)")
-                    Log.d("receive1", " $sbTemp")
-                    binding.messagelogTextView.append(sbTemp)
-
-                    binding.scrollviewText.requestFocus()
-                    binding.scrollviewText.post {
-                        binding.scrollviewText.scrollTo(0, binding.scrollviewText.bottom)
-                    }
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            Log.d("receive1", "Handled")
-        }
     }
 
     override fun onCapabilityChanged(p0: CapabilityInfo) {
     }
 
-
     override fun onPause() {
         super.onPause()
         try {
-            Wearable.getDataClient(activityContext!!).removeListener(this)
-            Wearable.getMessageClient(activityContext!!).removeListener(this)
-            Wearable.getCapabilityClient(activityContext!!).removeListener(this)
+            Wearable.getDataClient(this).removeListener(this)
+            Wearable.getMessageClient(this).removeListener(this)
+            Wearable.getCapabilityClient(this).removeListener(this)
         } catch (e: Exception) {
             e.printStackTrace()
         }
     }
 
-
     override fun onResume() {
         super.onResume()
         try {
-            Wearable.getDataClient(activityContext!!).addListener(this)
-            Wearable.getMessageClient(activityContext!!).addListener(this)
-            Wearable.getCapabilityClient(activityContext!!)
+            Wearable.getDataClient(this).addListener(this)
+            Wearable.getMessageClient(this).addListener(this)
+            Wearable.getCapabilityClient(this)
                 .addListener(this, Uri.parse("wear://"), CapabilityClient.FILTER_REACHABLE)
         } catch (e: Exception) {
             e.printStackTrace()
         }
+    }
+
+    private fun showToast(@StringRes textRes: Int, duration: Int) {
+        Toast.makeText(this, textRes, duration).show()
+    }
+
+    private enum class ConnectionResult(
+        @param:StringRes val statusRes: Int,
+        @param:StringRes val toastRes: Int,
+    ) {
+        CONNECTED(R.string.status_connected, R.string.toast_connected),
+        APP_NOT_OPEN(R.string.status_app_not_open, R.string.toast_app_not_open),
+        NOT_PAIRED(R.string.status_not_paired, R.string.toast_not_paired),
+    }
+
+    private companion object {
+        const val APP_CHECK_PAYLOAD = "AppOpenWearable"
+        const val APP_CHECK_PAYLOAD_ACK = "AppOpenWearableACK"
+        const val APP_OPEN_WEARABLE_PAYLOAD_PATH = "/APP_OPEN_WEARABLE_PAYLOAD"
+        const val MESSAGE_ITEM_RECEIVED_PATH = "/message-item-received"
+
+        const val TAG_GET_NODES = "getnodes1"
+        const val TAG_MESSAGE_RECEIVED = "receive1"
+        const val TAG_SEND = "send1"
+
+        val ACK_WAITS_MS = longArrayOf(100, 250, 350)
     }
 }
